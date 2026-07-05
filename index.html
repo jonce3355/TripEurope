@@ -238,5 +238,190 @@
 </footer>
 
 <script src="script.js"></script>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     REAL GEOGRAPHIC MAP  —  add-on for Europe Summer Trip 2026
+     Loads Leaflet, adds a themed map under your animated route, and
+     follows your dark/light toggle AND language (EN/RU/UZ) automatically.
+     ═══════════════════════════════════════════════════════════════ -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  #geoMapFrame{
+    position:relative;margin-top:26px;border:1px solid var(--line,rgba(205,163,90,.22));
+    border-radius:22px;overflow:hidden;background:var(--ink-2,#0e2036);
+    box-shadow:0 30px 80px -40px rgba(0,0,0,.7);
+  }
+  #geoMap{height:min(62vh,600px);width:100%;background:var(--ink-2,#0e2036)}
+  #geoMapFrame .map-controls{position:absolute;z-index:600;top:14px;right:14px;display:flex;gap:8px}
+  #geoMapFrame .mc{
+    font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    display:inline-flex;align-items:center;background:rgba(10,18,32,.72);
+    color:var(--text,#ece6d8);border:1px solid var(--line,rgba(205,163,90,.22));
+    padding:8px 12px;border-radius:999px;cursor:pointer;backdrop-filter:blur(8px);transition:.2s}
+  html[data-theme="light"] #geoMapFrame .mc{background:rgba(255,250,240,.8)}
+  #geoMapFrame .mc:hover,#geoMapFrame .mc.on{border-color:var(--brass,#cda35a);color:var(--brass,#cda35a)}
+  #geoMapFrame .geo-legend{
+    position:absolute;z-index:600;left:14px;bottom:14px;display:flex;gap:16px;
+    font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.08em;
+    background:rgba(10,18,32,.72);border:1px solid var(--line,rgba(205,163,90,.22));
+    border-radius:999px;padding:8px 14px;backdrop-filter:blur(8px)}
+  html[data-theme="light"] #geoMapFrame .geo-legend{background:rgba(255,250,240,.8)}
+  #geoMapFrame .geo-legend span{display:inline-flex;align-items:center;gap:7px;color:var(--muted,#8b95a7)}
+  #geoMapFrame .geo-legend i{width:16px;border-top:2px solid;display:inline-block}
+  #geoMapFrame .lg-flight i{border-top-style:dashed;color:var(--brass,#cda35a)}
+  #geoMapFrame .lg-rail i{color:var(--azure,#69b4d8)}
+
+  .trip-pin{position:relative}
+  .trip-pin .dot{position:absolute;left:50%;top:50%;width:8px;height:8px;border-radius:50%;
+    transform:translate(-50%,-50%);background:var(--brass,#cda35a);box-shadow:0 0 0 3px rgba(205,163,90,.18)}
+  .trip-pin .ring{position:absolute;left:50%;top:50%;width:18px;height:18px;border-radius:50%;
+    transform:translate(-50%,-50%);border:1.5px solid var(--brass,#cda35a);opacity:.55}
+  .trip-pin.home .dot{background:var(--azure,#69b4d8);box-shadow:0 0 0 3px rgba(105,180,216,.2)}
+  .trip-pin.home .ring{border-color:var(--azure,#69b4d8);animation:geoPulse 2.4s ease-out infinite}
+  @keyframes geoPulse{0%{transform:translate(-50%,-50%) scale(1);opacity:.6}70%{transform:translate(-50%,-50%) scale(2.1);opacity:0}100%{opacity:0}}
+
+  .leaflet-tooltip.trip-label{background:transparent;border:none;box-shadow:none;padding:0;
+    font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.14em;color:var(--text,#ece6d8);
+    text-transform:uppercase;font-weight:700;text-shadow:0 1px 6px rgba(0,0,0,.85)}
+  html[data-theme="light"] .leaflet-tooltip.trip-label{text-shadow:0 1px 4px rgba(255,255,255,.9)}
+  .leaflet-tooltip.trip-label i{display:block;font-style:normal;font-weight:400;font-size:9px;
+    color:var(--brass,#cda35a);letter-spacing:.18em;margin-top:1px}
+  .leaflet-tooltip.trip-label::before{display:none}
+  .leaflet-control-zoom a{background:rgba(10,18,32,.8);color:var(--text,#ece6d8);border-color:var(--line,rgba(205,163,90,.22))!important}
+  html[data-theme="light"] .leaflet-control-zoom a{background:rgba(255,250,240,.85)}
+  .leaflet-control-zoom a:hover{color:var(--brass,#cda35a)}
+  .leaflet-control-attribution{background:rgba(10,18,32,.6)!important;color:var(--muted,#8b95a7)!important;font-size:10px}
+  .leaflet-control-attribution a{color:var(--muted,#8b95a7)!important}
+</style>
+
+<script>
+(function(){
+  function boot(){
+    var host = document.querySelector('#map .wrap') || document.getElementById('map');
+    if(!host || document.getElementById('geoMapFrame')) return;
+
+    var frame = document.createElement('div');
+    frame.id='geoMapFrame';
+    frame.innerHTML =
+      '<div id="geoMap"></div>'+
+      '<div class="map-controls"><button class="mc on" data-v="europe"></button>'+
+      '<button class="mc" data-v="full"></button></div>'+
+      '<div class="geo-legend"><span class="lg-flight"><i></i></span>'+
+      '<span class="lg-rail"><i></i></span></div>';
+    var anchor = document.getElementById('mapWrap');
+    if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(frame, anchor.nextSibling);
+    else host.appendChild(frame);
+
+    var root = getComputedStyle(document.documentElement);
+    var brass = (root.getPropertyValue('--brass').trim())||'#cda35a';
+    var azure = (root.getPropertyValue('--azure').trim())||'#69b4d8';
+    var lang = document.documentElement.getAttribute('lang') || localStorage.getItem('euro_lang') || 'en';
+    if(['en','ru','uz'].indexOf(lang)<0) lang='en';
+    var theme = document.documentElement.getAttribute('data-theme')||'dark';
+
+    // localized UI labels — Flight/Rail match the site's own wording
+    var UI = {
+      europe:{en:'Europe',     ru:'Европа',        uz:'Yevropa'},
+      full:  {en:'Full route', ru:'Весь маршрут',  uz:"To'liq marshrut"},
+      flight:{en:'Flight',     ru:'Перелёт',       uz:'Parvoz'},
+      rail:  {en:'Rail',       ru:'Поезд',         uz:'Poyezd'}
+    };
+
+    var CITIES = {
+      Tashkent:{ll:[41.2995,69.2401],en:'Tashkent',ru:'Ташкент',uz:'Toshkent',idx:'01·09'},
+      Paris:   {ll:[48.8566,2.3522], en:'Paris',   ru:'Париж',  uz:'Parij',   idx:'02·08'},
+      Venice:  {ll:[45.4408,12.3155],en:'Venice',  ru:'Венеция',uz:'Venesiya',idx:'03'},
+      Florence:{ll:[43.7696,11.2558],en:'Florence',ru:'Флоренция',uz:'Florensiya',idx:'04'},
+      Rome:    {ll:[41.9028,12.4964],en:'Rome',    ru:'Рим',    uz:'Rim',     idx:'05'},
+      Nice:    {ll:[43.7102,7.2620], en:'Nice',    ru:'Ницца',  uz:'Nitstsa', idx:'06'},
+      Monaco:  {ll:[43.7384,7.4246], en:'Monaco',  ru:'Монако', uz:'Monako',  idx:'07'}
+    };
+    var LEGS=[['Tashkent','Paris','flight'],['Paris','Venice','flight'],
+      ['Venice','Florence','rail'],['Florence','Rome','rail'],
+      ['Rome','Nice','flight'],['Nice','Monaco','rail'],['Nice','Paris','rail']];
+
+    var map = L.map('geoMap',{zoomControl:true,scrollWheelZoom:false,worldCopyJump:true,minZoom:2});
+    function tileUrl(th){return 'https://{s}.basemaps.cartocdn.com/'+(th==='light'?'light_all':'dark_all')+'/{z}/{x}/{y}{r}.png';}
+    var tiles = L.tileLayer(tileUrl(theme),{subdomains:'abcd',maxZoom:19,
+      attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
+
+    function arc(a,b,bend){
+      var mLat=(a[0]+b[0])/2,mLng=(a[1]+b[1])/2,dLat=b[0]-a[0],dLng=b[1]-a[1];
+      var cLat=mLat+(-dLng)*bend,cLng=mLng+(dLat)*bend,p=[];
+      for(var t=0;t<=1.0001;t+=0.025){var it=1-t;
+        p.push([it*it*a[0]+2*it*t*cLat+t*t*b[0], it*it*a[1]+2*it*t*cLng+t*t*b[1]]);}
+      return p;
+    }
+    LEGS.forEach(function(leg){
+      var from=leg[0],to=leg[1],mode=leg[2];
+      var lh=(from==='Tashkent'||to==='Tashkent');
+      var bend=mode==='flight'?(lh?0.13:0.17):0.0;
+      var pts=arc(CITIES[from].ll,CITIES[to].ll,bend);
+      var color=mode==='flight'?brass:azure;
+      L.polyline(pts,{color:color,weight:7,opacity:0.12}).addTo(map);
+      L.polyline(pts,{color:color,weight:2,opacity:0.95,lineCap:'round',
+        dashArray:mode==='flight'?'1 7':null}).addTo(map);
+    });
+    var dir={Tashkent:'left',Paris:'top',Venice:'top',Florence:'left',Rome:'right',Nice:'left',Monaco:'right'};
+    var markers={};
+    Object.keys(CITIES).forEach(function(k){
+      var c=CITIES[k],home=(k==='Tashkent');
+      var icon=L.divIcon({className:'trip-pin'+(home?' home':''),
+        html:'<span class="ring"></span><span class="dot"></span>',iconSize:[18,18],iconAnchor:[9,9]});
+      markers[k]=L.marker(c.ll,{icon:icon}).addTo(map)
+        .bindTooltip('',{permanent:true,direction:dir[k]||'top',className:'trip-label'});
+    });
+    var euro=['Paris','Venice','Florence','Rome','Nice','Monaco'];
+    var euroB=L.latLngBounds(euro.map(function(k){return CITIES[k].ll})).pad(0.35);
+    var allB=L.latLngBounds(Object.keys(CITIES).map(function(k){return CITIES[k].ll}));
+    map.fitBounds(euroB);
+
+    // apply a language to every label on the map
+    function applyLang(lg){
+      if(['en','ru','uz'].indexOf(lg)<0) lg='en';
+      lang=lg;
+      frame.querySelector('[data-v="europe"]').textContent = UI.europe[lg];
+      frame.querySelector('[data-v="full"]').textContent   = UI.full[lg];
+      frame.querySelector('.lg-flight').innerHTML = '<i></i>'+UI.flight[lg];
+      frame.querySelector('.lg-rail').innerHTML   = '<i></i>'+UI.rail[lg];
+      Object.keys(markers).forEach(function(k){
+        var c=CITIES[k];
+        markers[k].setTooltipContent('<b>'+c[lg]+'</b>'+(c.idx?'<i>'+c.idx+'</i>':''));
+      });
+    }
+    applyLang(lang);
+
+    frame.querySelectorAll('.mc').forEach(function(b){
+      b.addEventListener('click',function(){
+        frame.querySelectorAll('.mc').forEach(function(x){x.classList.remove('on')});
+        b.classList.add('on');
+        if(b.dataset.v==='full') map.fitBounds(allB,{animate:true,padding:[40,40]});
+        else map.fitBounds(euroB,{animate:true});
+      });
+    });
+
+    // follow the site's theme toggle AND language switch
+    new MutationObserver(function(muts){
+      muts.forEach(function(m){
+        if(m.attributeName==='data-theme')
+          tiles.setUrl(tileUrl(document.documentElement.getAttribute('data-theme')||'dark'));
+        if(m.attributeName==='lang')
+          applyLang(document.documentElement.getAttribute('lang')||'en');
+      });
+    }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','lang']});
+  }
+
+  function withLeaflet(cb){
+    if(window.L) return cb();
+    var s=document.createElement('script');
+    s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    s.onload=cb; document.head.appendChild(s);
+  }
+  if(document.readyState!=='loading') withLeaflet(boot);
+  else document.addEventListener('DOMContentLoaded',function(){withLeaflet(boot)});
+})();
+</script>
+<!-- ════════════════════ end real map add-on ════════════════════ -->
+
 </body>
 </html>
