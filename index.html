@@ -37,6 +37,7 @@
     <a href="#home" class="active" data-i18n="nav.home">Home</a>
     <a href="#timeline" data-i18n="nav.timeline">Timeline</a>
     <a href="#map" data-i18n="nav.map">Map</a>
+    <a href="#countries" data-nav-countries>Countries</a>
     <a href="#cities" data-i18n="nav.cities">Cities</a>
     <a href="#hotels" data-i18n="nav.hotels">Hotels</a>
     <a href="#transport" data-i18n="nav.transport">Transportation</a>
@@ -134,6 +135,18 @@
       <h2 data-i18n-html="heads.timeline.title"></h2>
     </div>
     <div class="timeline reveal d1" id="timelineList"></div>
+  </div>
+</section>
+
+<!-- COUNTRIES -->
+<section id="countries">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow" id="coEyebrow"></span>
+      <h2 id="coTitle"></h2>
+      <p id="coLede"></p>
+    </div>
+    <div class="country-grid" id="countryGrid"></div>
   </div>
 </section>
 
@@ -391,6 +404,226 @@
 })();
 </script>
 <!-- ════════════════════ end world-map route ════════════════════ -->
+
+<!-- ═══════════════════════════════════════════════════════════════
+     STATS → NAVIGATION HUB  +  COUNTRIES section renderer
+     index.html-only. Does not modify script.js. Localized EN/RU/UZ.
+     ═══════════════════════════════════════════════════════════════ -->
+<style>
+  /* ---- interactive stat cards ---- */
+  #statsGrid .stat{position:relative;overflow:hidden;cursor:pointer;outline:none;
+    transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s,border-color .3s}
+  #statsGrid .stat:hover,#statsGrid .stat:focus-visible{transform:translateY(-6px);
+    border-color:var(--brass,#cda35a);
+    box-shadow:0 26px 60px -26px rgba(0,0,0,.72),0 0 40px -12px var(--brass,#cda35a),inset 0 0 0 1px var(--brass,#cda35a)}
+  #statsGrid .stat:focus-visible{outline:2px solid var(--brass,#cda35a);outline-offset:3px}
+  #statsGrid .stat .ico{transition:transform .3s cubic-bezier(.2,.7,.2,1)}
+  #statsGrid .stat:hover .ico,#statsGrid .stat:focus-visible .ico{transform:scale(1.14)}
+  #statsGrid .stat .stat-hint{position:absolute;left:0;right:0;bottom:0;padding:9px 15px;
+    font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--brass,#cda35a);background:linear-gradient(to top,rgba(0,0,0,.42),transparent);
+    transform:translateY(120%);transition:transform .3s cubic-bezier(.2,.7,.2,1);white-space:nowrap;
+    text-overflow:ellipsis;overflow:hidden}
+  html[data-theme="light"] #statsGrid .stat .stat-hint{background:linear-gradient(to top,rgba(120,90,40,.16),transparent)}
+  #statsGrid .stat:hover .stat-hint,#statsGrid .stat:focus-visible .stat-hint{transform:translateY(0)}
+  .stat-ripple{position:absolute;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,rgba(205,163,90,.5),transparent 70%);
+    transform:translate(-50%,-50%) scale(0);animation:statRipple .6s ease-out forwards}
+  @keyframes statRipple{to{transform:translate(-50%,-50%) scale(1);opacity:0}}
+
+  /* ---- transport column flash ---- */
+  .col-flash{border-radius:18px;animation:colFlash 1.3s ease-out}
+  @keyframes colFlash{0%{box-shadow:0 0 0 0 rgba(205,163,90,0)}
+    18%{box-shadow:0 0 0 2px var(--brass,#cda35a),0 0 42px -8px var(--brass,#cda35a)}
+    100%{box-shadow:0 0 0 0 rgba(205,163,90,0)}}
+
+  /* ---- countries section ---- */
+  #countries .country-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  @media(max-width:860px){#countries .country-grid{grid-template-columns:1fr}}
+  .country-card{position:relative;overflow:hidden;background:var(--ink-2,#0e2036);
+    border:1px solid var(--line,rgba(205,163,90,.22));border-radius:20px;padding:22px 22px 20px;cursor:pointer;
+    opacity:0;transform:translateY(18px);
+    transition:opacity .6s,transform .6s,box-shadow .3s,border-color .3s;outline:none}
+  .country-card.in{opacity:1;transform:none}
+  .country-card:hover,.country-card:focus-visible{transform:translateY(-6px);
+    border-color:var(--brass,#cda35a);
+    box-shadow:0 26px 60px -26px rgba(0,0,0,.72),0 0 42px -14px var(--brass,#cda35a)}
+  .country-card:focus-visible{outline:2px solid var(--brass,#cda35a);outline-offset:3px}
+  .country-card .cc-top{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+  .country-card .cc-flag{font-size:34px;line-height:1}
+  .country-card h3{margin:0;font-family:"Cormorant Garamond",serif;font-size:26px;font-weight:600;line-height:1.05}
+  .country-card .cc-meta{font-family:"Space Mono",monospace;font-size:12px;color:var(--muted,#8b95a7);letter-spacing:.05em}
+  .country-card .cc-cities{font-family:"Space Mono",monospace;font-size:13px;color:var(--text,#ece6d8);
+    letter-spacing:.04em;margin-bottom:14px;opacity:.9}
+  .country-card .cc-facts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+  .country-card .cc-facts span{font-size:12px;color:var(--muted,#8b95a7);
+    border:1px solid var(--line,rgba(205,163,90,.22));border-radius:999px;padding:5px 11px}
+  .country-card .cc-btn{display:inline-flex;align-items:center;gap:8px;font-family:"Space Mono",monospace;
+    font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--brass,#cda35a);background:transparent;
+    border:1px solid var(--line,rgba(205,163,90,.22));border-radius:999px;padding:9px 16px;cursor:pointer;transition:.2s}
+  .country-card:hover .cc-btn,.country-card:focus-visible .cc-btn{border-color:var(--brass,#cda35a)}
+</style>
+<script>
+(function(){
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function lang(){var l=document.documentElement.getAttribute("lang")||localStorage.getItem("euro_lang")||"en";return ["en","ru","uz"].indexOf(l)<0?"en":l;}
+
+  var DEST = {
+    days:     {en:"Timeline",  ru:"Хронология", uz:"Reja"},
+    countries:{en:"Countries", ru:"Страны",     uz:"Davlatlar"},
+    cities:   {en:"Cities",    ru:"Города",      uz:"Shaharlar"},
+    flights:  {en:"Flights",   ru:"Рейсы",       uz:"Reyslar"},
+    trains:   {en:"Trains",    ru:"Поезда",      uz:"Poyezdlar"},
+    hotels:   {en:"Hotels",    ru:"Отели",       uz:"Mehmonxonalar"}
+  };
+  // stat cards are rendered in this fixed order by the site
+  var MAP = [
+    {key:"days",      sel:"#timeline"},
+    {key:"countries", sel:"#countries"},
+    {key:"cities",    sel:"#cities"},
+    {key:"flights",   sel:"#transport", flash:"#flightList"},
+    {key:"trains",    sel:"#transport", flash:"#trainList"},
+    {key:"hotels",    sel:"#hotels"}
+  ];
+
+  function navH(){var n=document.getElementById("nav");return n?n.offsetHeight+14:80;}
+  function goTo(sel,flashSel){
+    var el=document.querySelector(sel); if(!el)return;
+    var y=el.getBoundingClientRect().top+window.scrollY-navH();
+    window.scrollTo({top:y,behavior:reduce?"auto":"smooth"});
+    if(flashSel){
+      var f=document.querySelector(flashSel);
+      var col=f?(f.closest(".transport-cols > div")||f.parentElement):null;
+      if(col){col.classList.remove("col-flash");void col.offsetWidth;col.classList.add("col-flash");}
+    }
+  }
+  function ripple(card,e){
+    if(reduce)return;
+    var r=document.createElement("span");r.className="stat-ripple";
+    var rect=card.getBoundingClientRect();
+    var x=(e&&e.clientX!=null)?e.clientX-rect.left:rect.width/2;
+    var y=(e&&e.clientY!=null)?e.clientY-rect.top:rect.height/2;
+    var d=Math.max(rect.width,rect.height)*1.5;
+    r.style.width=r.style.height=d+"px";r.style.left=x+"px";r.style.top=y+"px";
+    card.appendChild(r);setTimeout(function(){r.remove();},600);
+  }
+  function enhanceStats(){
+    var cards=document.querySelectorAll("#statsGrid .stat");
+    if(!cards.length)return false;
+    cards.forEach(function(card,i){
+      if(card.dataset.enh)return; card.dataset.enh="1";
+      var m=MAP[i]; if(!m)return; card._m=m;
+      card.setAttribute("role","button");card.setAttribute("tabindex","0");
+      var hint=document.createElement("span");hint.className="stat-hint";card.appendChild(hint);
+      function act(e){ripple(card,e);var delay=reduce?0:130;setTimeout(function(){goTo(m.sel,m.flash);},delay);}
+      card.addEventListener("click",act);
+      card.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();act();}});
+    });
+    labelStats();
+    return true;
+  }
+  function labelStats(){
+    var lg=lang();
+    document.querySelectorAll("#statsGrid .stat").forEach(function(card){
+      var m=card._m; if(!m)return;
+      var name=DEST[m.key][lg];
+      var hint=card.querySelector(".stat-hint"); if(hint)hint.textContent="→ "+name;
+      var num=card.querySelector(".num"),cap=card.querySelector(".cap");
+      card.setAttribute("aria-label",((num?num.textContent:"")+" "+(cap?cap.textContent:"")).trim()+" — "+name);
+      card.setAttribute("title",name);
+    });
+  }
+
+  /* ---- countries data ---- */
+  var CITY={Paris:{en:"Paris",ru:"Париж",uz:"Parij"},Nice:{en:"Nice",ru:"Ницца",uz:"Nitstsa"},
+    Venice:{en:"Venice",ru:"Венеция",uz:"Venesiya"},Florence:{en:"Florence",ru:"Флоренция",uz:"Florensiya"},
+    Rome:{en:"Rome",ru:"Рим",uz:"Rim"},Monaco:{en:"Monaco",ru:"Монако",uz:"Monako"}};
+  var UNIT={days:{en:"days",ru:"дней",uz:"kun"},cities:{en:"cities",ru:"города",uz:"shahar"}};
+  var CO_HEAD={
+    eyebrow:{en:"Three countries",ru:"Три страны",uz:"Uch davlat"},
+    title:{en:"France, Italy & <em>Monaco</em>.",ru:"Франция, Италия и <em>Монако</em>.",uz:"Fransiya, Italiya va <em>Monako</em>."},
+    lede:{en:"The trip in three flags — tap a country to jump into its days.",
+      ru:"Поездка в трёх флагах — нажмите на страну, чтобы перейти к её дням.",
+      uz:"Uch bayroqdagi sayohat — kunlariga o‘tish uchun davlatni bosing."},
+    view:{en:"View itinerary",ru:"Смотреть маршрут",uz:"Marshrutni ko‘rish"},
+    nav:{en:"Countries",ru:"Страны",uz:"Davlatlar"}
+  };
+  var COUNTRIES=[
+    {flag:"🇫🇷",name:{en:"France",ru:"Франция",uz:"Fransiya"},days:8,cities:["Paris","Nice"],
+      facts:{en:["Louvre & Eiffel","French Riviera","Disneyland Paris"],
+        ru:["Лувр и Эйфелева","Лазурный берег","Диснейленд"],
+        uz:["Luvr va Eyfel","Lazur sohili","Disneyland"]}},
+    {flag:"🇮🇹",name:{en:"Italy",ru:"Италия",uz:"Italiya"},days:6,cities:["Venice","Florence","Rome"],
+      facts:{en:["Gondolas","Duomo","Colosseum & Vatican"],
+        ru:["Гондолы","Дуомо","Колизей и Ватикан"],
+        uz:["Gondolalar","Duomo","Kolizey va Vatikan"]}},
+    {flag:"🇲🇨",name:{en:"Monaco",ru:"Монако",uz:"Monako"},days:1,cities:["Monaco"],
+      facts:{en:["Monte-Carlo","Port Hercule","F1 circuit"],
+        ru:["Монте-Карло","Порт Эркюль","Трасса Ф-1"],
+        uz:["Monte-Karlo","Port Herkul","F1 trassasi"]}}
+  ];
+  var coIO=null;
+  function renderCountries(){
+    var lg=lang();
+    var eb=document.getElementById("coEyebrow"),ti=document.getElementById("coTitle"),
+        le=document.getElementById("coLede"),grid=document.getElementById("countryGrid");
+    if(!grid)return;
+    if(eb)eb.textContent=CO_HEAD.eyebrow[lg];
+    if(ti)ti.innerHTML=CO_HEAD.title[lg];
+    if(le)le.textContent=CO_HEAD.lede[lg];
+    grid.innerHTML=COUNTRIES.map(function(c){
+      var cities=c.cities.map(function(k){return CITY[k][lg];}).join(" · ");
+      var meta=c.days+" "+UNIT.days[lg]+" · "+c.cities.length+" "+UNIT.cities[lg];
+      var facts=c.facts[lg].map(function(f){return "<span>"+f+"</span>";}).join("");
+      return '<article class="country-card" role="button" tabindex="0" aria-label="'+c.name[lg]+' — '+CO_HEAD.view[lg]+'">'+
+        '<div class="cc-top"><span class="cc-flag">'+c.flag+'</span>'+
+          '<div><h3>'+c.name[lg]+'</h3><div class="cc-meta">'+meta+'</div></div></div>'+
+        '<div class="cc-cities">'+cities+'</div>'+
+        '<div class="cc-facts">'+facts+'</div>'+
+        '<button class="cc-btn" type="button">'+CO_HEAD.view[lg]+
+          ' <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>'+
+      '</article>';
+    }).join("");
+    // wire + reveal
+    var cards=grid.querySelectorAll(".country-card");
+    if(coIO)coIO.disconnect();
+    coIO=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("in");coIO.unobserve(e.target);}});},{threshold:0.2});
+    cards.forEach(function(card){
+      coIO.observe(card);
+      function act(){goTo("#cities");}
+      card.addEventListener("click",act);
+      card.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();act();}});
+      var btn=card.querySelector(".cc-btn");
+      if(btn)btn.addEventListener("click",function(e){e.stopPropagation();goTo("#cities");});
+    });
+    // localized nav link
+    var link=document.querySelector("[data-nav-countries]");
+    if(link)link.textContent=CO_HEAD.nav[lg];
+  }
+
+  function boot(){
+    if(!enhanceStats()){
+      var tries=0,iv=setInterval(function(){tries++;if(enhanceStats()||tries>25)clearInterval(iv);},120);
+    }
+    renderCountries();
+    // active-nav highlight for the countries link
+    var link=document.querySelector("[data-nav-countries]"),sec=document.getElementById("countries");
+    if(link&&sec){
+      new IntersectionObserver(function(es){es.forEach(function(e){
+        if(e.isIntersecting){document.querySelectorAll("#navlinks a").forEach(function(a){a.classList.remove("active");});link.classList.add("active");}
+      });},{threshold:0.4,rootMargin:"-30% 0px -55% 0px"}).observe(sec);
+    }
+    // re-localize on site language change
+    var cur=lang();
+    new MutationObserver(function(){var l=lang();if(l!==cur){cur=l;labelStats();renderCountries();}})
+      .observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+  }
+  function start(){setTimeout(boot,0);}
+  if(document.readyState!=="loading")start();
+  else document.addEventListener("DOMContentLoaded",start);
+})();
+</script>
+<!-- ════════════════════ end navigation hub ════════════════════ -->
 
 </body>
 </html>
